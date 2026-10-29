@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+out/
+
+# Runtime output - never commit logs, they contain a live session log
+logs/
+
+# Local prototype of the abandoned scoreboard replica
+_old-scoreboard/
+
+# Personal screenshots (large, and show the author's own matches)
+shot1.png
+shot2.png
+
+# Editor / OS noise
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# Internal development log (not for publication)
+README.dev.md

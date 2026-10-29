@@ -1,0 +1,61 @@
+{
+  "provider": { "name": "Dota 2", "appid": 570, "version": 48, "timestamp": 1793286015 },
+  "map": {
+    "name": "start",
+    "matchid": "8123456789",
+    "game_time": 1642,
+    "clock_time": 1642,
+    "daytime": true,
+    "nightstalker_night": false,
+    "radiant_score": 24,
+    "dire_score": 19,
+    "game_state": "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS",
+    "paused": false,
+    "win_team": "none"
+  },
+  "player": {
+    "steamid": "76561198000000000",
+    "accountid": "39700000",
+    "name": "ExamplePlayer",
+    "activity": "playing",
+    "kills": 5,
+    "deaths": 3,
+    "assists": 11,
+    "last_hits": 121,
+    "denies": 6,
+    "kill_streak": 2,
+    "team_name": "radiant",
+    "player_slot": 0,
+    "team_slot": 0,
+    "gold": 1420,
+    "gold_reliable": 1180,
+    "gold_unreliable": 240,
+    "gpm": 674,
+    "xpm": 812
+  },
+  "hero": {
+    "id": 14,
+    "name": "npc_dota_hero_pudge",
+    "level": 19,
+    "alive": true,
+    "health_percent": 59,
+    "mana_percent": 44
+  },
+  "items": {
+    "slot0": { "name": "item_blink" },
+    "slot1": { "name": "item_black_king_bar" },
+    "slot2": { "name": "item_blade_mail" },
+    "slot3": { "name": "item_ultimate_scepter" },
+    "slot4": { "name": "item_boots" },
+    "slot5": { "name": "item_magic_wand" },
+    "slot6": { "name": "empty" },
+    "slot7": { "name": "empty" },
+    "slot8": { "name": "empty" },
+    "stash0": { "name": "item_tpscroll" },
+    "stash1": { "name": "empty" },
+    "stash2": { "name": "empty" },
+    "stash3": { "name": "empty" },
+    "stash4": { "name": "empty" },
+    "stash5": { "name": "empty" }
+  }
+}

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:;" />
+  <title>Net Worth</title>
+  <link rel="stylesheet" href="overlay.css" />
+</head>
+<body>
+  <!--
+    Deliberately minimal: no panel, no chrome, no title bar.
+    One line: "NET WORTH  18 762", transparent, like the Dota+ stat readout.
+  -->
+  <div class="overlay" id="overlay" data-state="idle">
+    <div class="nw">
+      <span class="nw__label" id="label">Net worth</span>
+      <span class="nw__value" id="value">0</span>
+    </div>
+  </div>
+
+  <script src="overlay.js"></script>
+</body>
+</html>

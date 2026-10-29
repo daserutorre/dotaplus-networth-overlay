@@ -1,0 +1,15 @@
+# Dota 2's KeyValues parser silently ignores GSI cfg files that use CRLF line
+# endings. It does not report an error - the game simply never posts to that
+# endpoint. Force LF for everything the game reads.
+*.cfg text eol=lf
+
+*.js   text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.ps1  text eol=lf
+*.css  text eol=lf
+*.html text eol=lf
+
+# Never let git try to merge these
+*.png binary
+*.jpg binary

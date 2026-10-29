@@ -1,0 +1,136 @@
+/* ==================================================================
+ * Transparent net-worth readout.
+ *
+ * Deliberately matches Dota 2's own HUD stat text: small, normal weight,
+ * tabular figures, solid colour, subtle shadow and NO background box.
+ *
+ * Everything scales from --nw-size, so the whole readout can be resized
+ * with one value (see the `scale` setting in overlay.config.json).
+ * ================================================================== */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent; /* required for the Electron transparent window */
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+:root {
+  --nw-size: 13px;
+  --nw-scale: 1;
+  --nw-color: #ded9cc;
+  --nw-dim: #a8a396;
+}
+
+.overlay {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 1px 0 0 1px;
+  /* fade in/out instead of popping */
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.overlay[data-state='live'] {
+  opacity: 1;
+}
+
+.nw {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+  /* no panel, no background, no padding box — text only */
+  transform: scale(var(--nw-scale));
+  transform-origin: top left;
+  white-space: nowrap;
+}
+
+/* ----------------------------------------------------------------- label */
+
+.nw__label {
+  font-family: 'Radiance', 'Segoe UI', Roboto, Arial, sans-serif;
+  font-size: calc(var(--nw-size) * 0.78);
+  font-weight: 400;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--nw-dim);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+  line-height: 1;
+}
+
+/* ------------------------------------------------------------ the number */
+
+.nw__value {
+  font-family: 'Radiance', 'Segoe UI', Roboto, Arial, sans-serif;
+  font-size: var(--nw-size);
+  font-weight: 400; /* native Dota text is regular weight, never bold */
+  line-height: 1.15;
+  letter-spacing: 0.2px;
+  color: var(--nw-color);
+
+  /* tabular figures keep the number from jittering as it changes */
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+
+  /* one tight shadow for legibility — the only chrome allowed */
+  text-shadow:
+    0 0 2px rgba(0, 0, 0, 0.95),
+    0 1px 2px rgba(0, 0, 0, 0.9),
+    0 0 5px rgba(0, 0, 0, 0.45);
+}
+
+/* -------------------------------------------------------------- extras */
+
+[hidden] {
+  display: none !important;
+}
+
+/* ------------------------------------------------------------ move mode */
+
+/*
+ * Active only while "Move overlay" is enabled: the whole window becomes a
+ * drag handle. Normally the window is click-through, so this class never
+ * affects gameplay.
+ */
+body.moving {
+  -webkit-app-region: drag;
+}
+
+body.moving .nw {
+  outline: 1px dashed rgba(220, 200, 140, 0.55);
+  outline-offset: 2px;
+}
+
+/* ==================================================================
+ * Preview mode (plain browser, no Electron): a checkerboard so the
+ * transparency is obvious. Never active inside the real overlay.
+ * ================================================================== */
+
+body[data-preview='true'] {
+  background-color: #1b1f27;
+  background-image:
+    linear-gradient(45deg, #232935 25%, transparent 25%),
+    linear-gradient(-45deg, #232935 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #232935 75%),
+    linear-gradient(-45deg, transparent 75%, #232935 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+body[data-preview='true'] .overlay {
+  padding: 14px 0 0 14px;
+}

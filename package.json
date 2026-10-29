@@ -1,0 +1,59 @@
+{
+  "name": "dotaplus-networth-overlay",
+  "version": "1.0.0",
+  "description": "Transparent, always-on-top overlay that shows only your Dota 2 net worth in real time, using Valve's Game State Integration.",
+  "license": "MIT",
+  "main": "main.js",
+  "keywords": [
+    "dota2",
+    "dota-plus",
+    "networth",
+    "overlay",
+    "gamestate-integration",
+    "gsi",
+    "electron"
+  ],
+  "os": [
+    "win32"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "electron .",
+    "preview": "electron . --preview",
+    "gsi:install": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-gsi.ps1",
+    "gsi:fix": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fix-gsi-cfg.ps1",
+    "gsi:probe": "node scripts/gsi-probe.js",
+    "items:build": "node scripts/build-item-costs.js",
+    "dist": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  },
+  "build": {
+    "appId": "com.dotaplus.networthoverlay",
+    "productName": "DotaPlus Net Worth Overlay",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**",
+      "data/**",
+      "gsi/*.cfg",
+      "scripts/install-gsi.ps1",
+      "scripts/fix-gsi-cfg.ps1",
+      "assets/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "portable",
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}
