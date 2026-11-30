@@ -26,6 +26,10 @@
     "gsi:fix": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fix-gsi-cfg.ps1",
     "gsi:probe": "node scripts/gsi-probe.js",
     "items:build": "node scripts/build-item-costs.js",
+    "test": "node scripts/test-networth.js && node scripts/test-hudcheck.js",
+    "test:nw": "node scripts/test-networth.js",
+    "test:hud": "node scripts/test-hudcheck.js",
+    "bench:build": "node scripts/build-hero-benchmarks.js",
     "dist": "electron-builder --win --x64"
   },
   "devDependencies": {
@@ -36,9 +40,13 @@
     "productName": "DotaPlus Net Worth Overlay",
     "files": [
       "main.js",
+      "benchmarks.js",
+      "networth.js",
+      "foreground.js",
+      "hudcheck.js",
       "preload.js",
       "renderer/**",
-      "data/**",
+      "data/*.json",
       "gsi/*.cfg",
       "scripts/install-gsi.ps1",
       "scripts/fix-gsi-cfg.ps1",

@@ -9,13 +9,36 @@
 </head>
 <body>
   <!--
-    Deliberately minimal: no panel, no chrome, no title bar.
-    One line: "NET WORTH  18 762", transparent, like the Dota+ stat readout.
+    Adds what Dota+ adds to the game's own top-left stat panel:
+
+                                Цель        <- "Goal" header
+        У / С / П   2 /3 /5     3 /2 /3     <- goal K/D/A
+        ДК / НО  ▲  154 /13     154 /11     <- triangle + goal LH/DN
+        ЦЕН      ▼  8 978       9 881       <- the whole row
+
+    Dota's own rows stay visible underneath. Like the native panel, this is
+    plain text on the game view: no box, and the window is transparent and
+    click-through. Every cell is positioned from the `layout` config.
   -->
   <div class="overlay" id="overlay" data-state="idle">
-    <div class="nw">
-      <span class="nw__label" id="label">Net worth</span>
-      <span class="nw__value" id="value">0</span>
+    <div class="panel" id="panel">
+      <!-- Stand-in for Dota's own rows. Preview only, never shown in game. -->
+      <div class="native" id="native" hidden>
+        <span class="cell label row-1 col-label" data-text="kda">K / D / A</span>
+        <span class="cell value row-1 col-current" id="nativeKda">0 / 0 / 0</span>
+        <span class="cell label row-2 col-label" data-text="lhdn">LH / DN</span>
+        <span class="cell value row-2 col-current" id="nativeLhdn">0 / 0</span>
+      </div>
+
+      <span class="cell label row-0 col-goal goal-only" data-text="goal">Goal</span>
+      <span class="cell goal row-1 col-goal goal-only" id="goalKda">-</span>
+      <span class="tri row-2 goal-only" id="triLhdn"></span>
+      <span class="cell goal row-2 col-goal goal-only" id="goalLhdn">-</span>
+
+      <span class="cell label row-3 col-label" id="nwLabel" data-text="nw">NW</span>
+      <span class="tri row-3 goal-only" id="triNw"></span>
+      <span class="cell value row-3 col-current" id="nwValue">0</span>
+      <span class="cell goal row-3 col-goal goal-only" id="nwGoal">-</span>
     </div>
   </div>
 

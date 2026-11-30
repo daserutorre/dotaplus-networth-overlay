@@ -1,21 +1,39 @@
 # Dota+ Net Worth Overlay
 
-A transparent, always-on-top overlay that shows **only your own net worth** in the
-top-left corner of the screen while you play Dota 2 — the readout Dota+ gives you,
-without the subscription.
-
-No panel. No box. No chrome. Just one line:
+A transparent, always-on-top overlay that adds the Dota+ stat panel to the
+top-left corner of the screen while you play Dota 2: your **net worth**, plus a
+**Goal** column with **green ▲ / red ▼ triangles** showing whether you are ahead
+of or behind the average player on your hero at this minute. No subscription needed.
 
 ```
-NET WORTH  18 762
+                        Goal
+K / D / A   2 / 3 / 5   3 / 2 / 3
+LH / DN  ▲  154 / 13    154 / 11
+NW       ▼  8,978       9,881
 ```
 
-- **Transparent** — text only, no background box
+The game already draws the `K / D / A` and `LH / DN` rows without Dota+. The
+overlay adds only the rest: the Goal column, the triangles and the NW row, lined
+up with the game's own rows. Your own panel stays visible underneath.
+
+- **Goals from real games**: average K/D/A, last hits, denies and net worth of
+  players on the same hero at the same minute, from public matches
+  (see [Goals](#goals))
+- **Looks native**: plain HUD text straight on the game view with no box, like
+  the game's own rows and the real Dota+ panel. Russian or English labels
+  (Цель / ЦЕН) to match your client
+- **Net worth like the scoreboard's**: items on the courier count, a dropped
+  item counts until it is destroyed; consumables, other players' items and a
+  dropped Divine Rapier don't
 - **Click-through** — clicks pass straight to the game
-- **Always on top** — stays visible over Dota
+- **Only over the game** — shows only during a match, stays on top of Dota,
+  and hides as soon as you alt-tab to another app, leave or disconnect to
+  the main menu, or open the scoreboard or the in-game dashboard
 - **Zero network impact** — listens on `127.0.0.1`, never touches your connection
-- **~0.1% CPU** — measured; Dota itself uses ~25% of a core
-- **No anti-cheat risk** — uses Valve's official Game State Integration only
+- **Light** — about 0.6% of one CPU core in a match (measured: ~0.1% for the
+  overlay, ~0.5% for the scoreboard check); Dota itself uses ~25%
+- **No anti-cheat risk** — game data comes only from Valve's official Game
+  State Integration; nothing touches the game process
 
 ---
 
@@ -63,6 +81,11 @@ npm start
 **Restart Dota 2** — the GSI config is only read at game launch. Then play a
 match; the readout appears once the game starts sending data.
 
+> **Updating from an older version?** The GSI config now also asks for the
+> courier's contents (`"couriers" "1"`). Run `npm run gsi:install` again and
+> restart Dota 2, or dropped items keep counting forever (see
+> [the ledger](#the-one-non-obvious-detail)).
+
 ---
 
 ## Usage
@@ -73,11 +96,14 @@ match; the readout appears once the game starts sending data.
 | **Move the overlay** | `Ctrl+Alt+M` — drag it, press again to lock |
 | Nudge 10px | `Ctrl+Alt+↑ ↓ ← →` |
 | Reset position | `Ctrl+Alt+R` |
+| Relearn the scoreboard check | Tray icon → *Relearn scoreboard check* |
 | Quit | Tray icon |
 
 The overlay is click-through, so you can't drag it during play. Press
-`Ctrl+Alt+M` to enter move mode: the number gets a dashed outline and becomes
-draggable. Press it again to lock. Position saves automatically.
+`Ctrl+Alt+M` to enter move mode: the panel gets a dashed outline and becomes
+draggable. Line up the Goal column and NW row with the game's own rows, then
+press it again to lock. Position saves automatically. On first run the panel
+places itself on the game's rows, so on a 16:9 screen this is rarely needed.
 
 ---
 
@@ -88,26 +114,67 @@ Stored at `%APPDATA%\dotaplus-networth-overlay\overlay.config.json`
 
 ```json
 {
-  "offsetX": 12,
-  "offsetY": 154,
+  "offsetX": 0,
+  "offsetY": 40,
   "opacity": 1,
   "scale": 1.4,
   "clickThrough": true,
   "showLabel": true,
-  "alwaysShow": false
+  "alwaysShow": false,
+  "hideWhenDotaInactive": true,
+  "hideWhenHudCovered": true,
+  "droppedItemSeconds": 30,
+  "language": "auto",
+  "showGoals": true,
+  "layout": {
+    "rowY": [9.6, 25.6, 41.6, 57.6],
+    "labelX": 7.3,
+    "triangleX": 55,
+    "currentX": 60.7,
+    "goalX": 136,
+    "width": 230,
+    "fontSize": 12
+  }
 }
 ```
 
 | Key | Meaning |
 |---|---|
-| `offsetX` / `offsetY` | Position from the top-left corner, in pixels (`null` = auto) |
+| `offsetX` / `offsetY` | Top-left corner of the panel, in pixels (`null` = auto) |
 | `opacity` | `0.0` – `1.0` |
-| `scale` | Text size multiplier — raise on high-DPI displays |
+| `scale` | Size multiplier for the whole panel; raise on high-DPI displays |
 | `clickThrough` | `true` keeps clicks going to the game |
-| `showLabel` | Show the `NET WORTH` label; `false` for the bare number |
+| `showLabel` | Show the `NW` label |
 | `alwaysShow` | Show outside a live match too (handy for testing) |
+| `hideWhenDotaInactive` | `true` hides the panel while another app is in front (alt-tab). Move mode always shows it |
+| `hideWhenHudCovered` | `true` hides the panel while the scoreboard or the in-game dashboard is open, see [below](#scoreboard-and-dashboard). `false` turns the check off |
+| `droppedItemSeconds` | A dropped item stops counting after this many seconds, as if destroyed (GSI can't see the ground). `0` keeps dropped items counted. Needs the courier data, see [the ledger](#the-one-non-obvious-detail) |
+| `language` | `"en"` (Goal / NW, `8,978`), `"ru"` (Цель / ЦЕН, `8 978`) or `"auto"` (from the Windows language). Match your game client |
+| `showGoals` | `false` hides the Goal column and triangles and keeps only the NW row |
 
-Restart after editing.
+### Lining up with the game's panel: `layout`
+
+Positions inside the panel, in pixels **before** `scale` is applied, measured
+from the panel's top-left corner:
+
+| Key | Meaning |
+|---|---|
+| `rowY` | Vertical centre of each row: Goal header, K/D/A, LH/DN, NW |
+| `labelX` | Left edge of the label column (`NW`) |
+| `triangleX` | Centre of the triangles (in the gap between label and value) |
+| `currentX` | Left edge of the game's value column (the NW value goes here) |
+| `goalX` | Left edge of the Goal column |
+| `width` | Right edge of the panel |
+| `fontSize` | Text size; the triangles scale with it |
+
+The defaults are measured from the game's own rows at 2560×1440 with 125%
+Windows scaling and `scale` 1.4. Usually `Ctrl+Alt+M` (move the whole panel)
+and `scale` are all you need. Touch `layout` only if a column sits off on your
+resolution.
+
+Restart after editing. Configs from older versions (the single net worth line
+and the boxed panel) are upgraded automatically: position, layout and language
+are reset once, so the panel re-anchors itself to the game's rows.
 
 ---
 
@@ -115,7 +182,9 @@ Restart after editing.
 
 ```
 Dota 2  --HTTP POST-->  127.0.0.1:31234  -->  main.js  -->  transparent window
-        (GSI, ~10 Hz)                          (compute)      (one line of text)
+        (GSI, ~10 Hz)                     (net worth + goal)  (Goal column, NW row)
+                                                   ^
+                                    data/hero-benchmarks.json
 ```
 
 Dota 2 exposes game state through **Game State Integration**, Valve's documented
@@ -133,18 +202,133 @@ while spectating. A real in-match payload contains only:
 So the app computes it the way the game does:
 
 ```
-net worth = gold on hand + gold value of every item owned
+net worth = gold on hand + gold value of every item you own
 ```
 
-Item prices live in `data/item-costs.json` (982 items) and are generated from
-the public OpenDota item constants:
+with the game's own rules for what counts:
+
+- **Consumables don't count** (tango, clarity, salve, mango, faerie fire,
+  wards, smoke, dust, TP, ...). Buying one lowers net worth by its cost.
+  Iron Branches, Moon Shard, Aghanim's Shard and Blessing do count, the last
+  three also once consumed.
+- **Only your own items count.** Every GSI item carries its `purchaser`
+  (player ID: 0-4 Radiant, 5-9 Dire), so an ally's or an enemy's item you
+  pick up adds nothing. The one exception is an enemy's **Divine Rapier**,
+  taken after killing its owner.
+- **A Divine Rapier counts only while you hold it.** Dropped or lost on death,
+  it stops counting at once; picked up again, it counts again.
+
+GSI lists items on the hero and in the stash, and, with `"couriers" "1"` in
+the GSI config, on your courier. Items on the ground never show. So
+`networth.js` compares each payload with the previous one and keeps a small
+ledger of items that are out of view:
+
+| What happened | Net worth |
+|---|---|
+| Item moved to or from the courier, or bought into it | unchanged |
+| Item dropped | unchanged for 30 s, then it drops by the item's cost (taken as destroyed); back up when picked up |
+| Divine Rapier dropped or lost on death | drops by 5600 at once; back up when picked up |
+| Items combined, upgraded or disassembled, also on the courier | unchanged |
+| Consumable bought (also onto a stack) | drops by its cost |
+| Consumable used | unchanged (it was not counted) |
+| Item sold | loses half its cost (nothing within 10 s of buying); a consumable gains its refund |
+| Death / buyback | loses the gold, like in game; also the Gem, which drops |
+| Moon Shard, Aghanim's Shard or Blessing consumed | unchanged, the game keeps counting them |
+| Another player's item picked up | unchanged (an enemy's Rapier: gains 5600) |
+
+**Why 30 seconds?** A dropped item that someone destroys (right-click attack)
+should stop counting, but GSI can't tell destroyed from still lying there.
+After `droppedItemSeconds` (30 by default) it is taken as destroyed. It only
+works when GSI sends the courier's contents. Without them an item put on the
+courier would look dropped, so dropped items then keep counting, as before. The
+`NW:` log says `courier contents in view` once that data arrives.
+
+The ledger starts over with each match. If the overlay is restarted mid-match,
+items on the courier at that moment count again as soon as they are delivered
+or seen on the courier.
+
+Item prices (`data/item-costs.json`) and which items are consumables or built
+from recipes (`data/item-meta.json`) are generated from the public OpenDota item
+constants:
 
 ```powershell
 npm run items:build
 ```
 
-Only `provider`, `map`, `player`, `hero` and `items` are requested in the GSI
-config. Nothing else leaves the game.
+Only `provider`, `map`, `player`, `hero`, `items` and `couriers` are requested
+in the GSI config. Nothing else leaves the game.
+
+### Goals
+
+The Goal column is the **average player on your hero at the current minute**,
+from recent public matches parsed by [OpenDota](https://www.opendota.com). It
+is precomputed and shipped as `data/hero-benchmarks.json`, so the overlay makes
+no network requests during a match.
+
+```powershell
+npm run bench:build                     # fetch up to 1500 matches, then rebuild
+npm run bench:build -- --max 300        # smaller run
+npm run bench:build -- --aggregate-only # rebuild from what is already cached
+```
+
+How it is built:
+
+- Only real matchmaking modes (All Pick, Ranked, Captains, Single/Random Draft).
+  **Turbo is excluded**, because its gold would make every goal unreachable.
+  Games shorter than 15 minutes and players who abandoned are dropped.
+- For each hero and minute: a 10% trimmed mean (the top and bottom 10% are cut
+  so a few stomps and feeders don't skew it) of net worth, last hits, denies,
+  kills, deaths and assists.
+- Kills and deaths are counted from the kill and death logs up to that minute.
+  The API doesn't time assists, so they are spread evenly over the game.
+- Net worth comes from OpenDota's per-minute gold timeline, corrected for
+  starting gold and for gold spent on consumables or lost on death.
+- Only the last 60 days count, so old patches drop out. A minute needs at least
+  15 games on the hero; past that point the Goal shows `-`.
+- OpenDota's free tier allows about 2000 requests a day. Raw samples are cached
+  in `data/cache/`, so running the build on several days keeps growing the
+  sample. Set `OPENDOTA_API_KEY` to use a key.
+
+Triangles follow the Dota+ panel:
+
+| Row | ▲ green | ▼ red |
+|---|---|---|
+| LH / DN | more last hits than the goal (same last hits: more denies) | fewer |
+| NW | at or above the goal | below |
+| K / D / A | no triangle (Dota+ shows none either) | |
+
+No triangles appear in the first minute, when every goal is close to zero.
+
+### Scoreboard and dashboard
+
+The panel hides while the scoreboard or the in-game dashboard (the Dota button
+at the top left, with the match still running) is open, and comes back as soon
+as you close it.
+
+GSI can't tell: with either one open, the game still reports you as playing
+and keeps sending data. The screen does tell. Both cover the game's own stat
+labels (`У / С / П`, `ДК / НО`, or `K / D / A`, `LH / DN`) right next to
+the panel, so the overlay checks that small strip a few times a second:
+
+- **Learning.** In the first ~20 s of play it learns which pixels of the strip
+  are the labels: bright in every frame, while the game behind them changes.
+  The template is saved in `%APPDATA%\dotaplus-networth-overlay\hud-template.json`,
+  so later matches use it straight away.
+- **Checking.** While the labels are there, the panel shows. When most of them
+  are gone (measured: 1.0 of the label pixels in normal play, 0.1 with the
+  scoreboard, 0.0 with the dashboard), it hides. Two samples in a row are
+  needed either way, so it reacts within about 0.3 s and a single odd frame
+  changes nothing.
+- **Privacy.** Only that strip, about 80×55 pixels, is read, only while Dota
+  is in front, and it never leaves the PC.
+- **Fail-safe.** Until the labels are learned, or if the screen can't be read,
+  the panel just shows as before. If the labels stop matching for a few
+  minutes (you moved the panel, changed the HUD size or language), it learns
+  them again. *Relearn scoreboard check* in the tray does that on demand.
+
+The panel can't go *under* the scoreboard instead: Dota draws the scoreboard
+inside its own window, so there is no window to place the panel behind. Hiding
+is the only option.
 
 ---
 
@@ -170,6 +354,14 @@ config. Nothing else leaves the game.
    ```
 4. **Restart Dota 2** — the config is read only at launch.
 5. Is Dota in **Borderless Windowed**?
+
+### The panel hides during normal play, or not under the scoreboard
+
+The scoreboard check learned the wrong pixels, for example with the scoreboard
+held open while it was learning. Use tray → *Relearn scoreboard check* and play
+normally for ~20 s. `GET /status` → `hud` shows the state: `template`
+(`learning n/40` or `ready`), `lastMatch` (about 1 while the labels are
+visible) and `covered`. To turn the check off, set `"hideWhenHudCovered": false`.
 
 ### Nothing is received on any port
 
@@ -205,11 +397,21 @@ npm start
 
 Then restart Dota 2 so it re-reads the config.
 
-### Net worth looks a few hundred gold too low
+### Net worth differs from the scoreboard
 
-Expected. Items whose cost isn't in the table are skipped, and gold spent on
-consumables is not counted back. It tracks the in-game figure closely during
-normal play and drifts slightly right after deaths or big purchases.
+Compare with the net worth on the in-game scoreboard. Each change the ledger
+makes is logged with an `NW:` prefix (`... dropped, counted for 30 s`,
+`... on the ground 30 s, taken as destroyed`, `... sold`,
+`credit +706 (bought out of view)`). `GET /status` lists what is off-screen
+right now (with seconds left for dropped items), whether courier data arrives
+(`courierData`) and your player ID (`selfId`). Known gaps:
+
+- A dropped item counts for the full 30 s even if it is destroyed sooner, and
+  stops counting after 30 s even if it is still lying there.
+- Without courier data (old GSI config, or Dota not restarted since
+  installing it) dropped items keep counting until picked up.
+- A dropped item picked up by an ally or enemy keeps counting for those 30 s.
+- Items new in a patch need `npm run items:build`; until then they are worth 0.
 
 ---
 
@@ -232,17 +434,26 @@ still has to be installed — ship `gsi/` alongside, or have users run
 
 ```
 main.js                          Electron main: GSI listener, window, config
+networth.js                      Net worth ledger (courier, ground, sells, consumables, Rapier)
+foreground.js                    Detects the app in front; samples the HUD strip
+hudcheck.js                      Is the game's HUD covered (scoreboard, dashboard)?
+benchmarks.js                    Goal lookup per hero/minute + triangle rules
 preload.js                       Locked-down IPC bridge
-renderer/index.html              Overlay markup (one line)
-renderer/overlay.css             Styling: small native-weight text
-renderer/overlay.js              Formatting + browser preview mode
+renderer/index.html              Overlay markup (Goal column, NW row)
+renderer/overlay.css             Styling and layout variables
+renderer/overlay.js              Rendering + simulated preview mode
 data/item-costs.json             Item -> gold cost (generated)
+data/item-meta.json              Consumables and recipes (generated)
+data/hero-benchmarks.json        Hero/minute averages for the Goal column (generated)
 gsi/gamestate_integration_*.cfg  The file that goes into the Dota 2 folder
 gsi/sample-payload.json          Fake payload for testing
 scripts/install-gsi.ps1          Finds Dota 2, installs the config
 scripts/fix-gsi-cfg.ps1          Repairs CRLF/BOM config damage
 scripts/gsi-probe.js             Diagnostic: which ports receive GSI data
-scripts/build-item-costs.js      Regenerates item prices
+scripts/build-item-costs.js      Regenerates item prices and metadata
+scripts/test-networth.js         Scenario tests for the net worth ledger
+scripts/test-hudcheck.js         Tests for the scoreboard check
+scripts/build-hero-benchmarks.js Collects matches from OpenDota, builds the goals
 scripts/make-tray-icon.ps1       Regenerates the tray icon
 ```
 
@@ -254,14 +465,30 @@ Preview the styling without Dota running:
 npm run preview
 ```
 
-The renderer falls back to a simulated game when Electron's bridge is absent, so
-opening `renderer/index.html` directly in a browser also works.
+This plays a simulated match at 20× speed against a made-up goal curve, with a
+stand-in for the game's own panel, so both triangle colours and the `-`
+fallback show up. Opening `renderer/index.html` directly in a browser does the
+same.
+
+Test the net worth ledger (drops, courier, sells, combines, consumables,
+Rapier, other players' items, deaths...):
+
+```powershell
+npm run test:nw
+```
+
+Test the scoreboard check on synthetic frames, or run both suites:
+
+```powershell
+npm run test:hud
+npm test
+```
 
 Debug endpoints (localhost only):
 
 | Endpoint | Returns |
 |---|---|
-| `GET /status` | window visibility, bounds, payload count, current value |
+| `GET /status` | window visibility, bounds, payload count, current value, which app is in front, items counted off-screen, scoreboard check (`hud`) |
 | `GET /shot` | captures the window to `logs/window.png` |
 | `GET /dump` | the last raw GSI payload |
 | `GET /show`, `/hide` | force visibility |
@@ -272,20 +499,26 @@ Debug endpoints (localhost only):
 
 **Does this get me VAC banned or affect anti-cheat?**
 No. GSI is a documented Valve feature, the same one used by tournament
-broadcasts and RGB peripherals. The app only reads a local HTTP feed.
+broadcasts and RGB peripherals. The app reads a local HTTP feed, plus a small
+strip of the screen for the [scoreboard check](#scoreboard-and-dashboard), the
+same way a screen recorder does. It never opens or touches the game process.
 
 **Does it cause lag or packet loss?**
 No. It talks to `127.0.0.1` — loopback. No packets touch your network, so it
-cannot affect your ping or connection quality. Measured CPU: ~0.1% of a core.
+cannot affect your ping or connection quality. Measured CPU: about 0.6% of one
+core in a match, most of it the scoreboard check.
 
 **Why isn't net worth just read from the game?**
 Valve doesn't expose it in GSI while playing. See
 [The one non-obvious detail](#the-one-non-obvious-detail).
 
-**Can it show the bracket average / Dota+ style comparison?**
-Not yet. Dota+ compares you against players *on the same hero, in the same skill
-bracket*. Hero and minute are available from GSI, but skill bracket is not
-exposed, so any average would span Herald through Immortal and be misleading.
+**Is the Goal the same as the real Dota+ goal?**
+Close, but not identical. Dota+ compares you with players on the same hero *in
+your skill bracket*. GSI doesn't expose your rank, so the goal here is the
+average across all public parsed matches on that hero, which is roughly the
+mid-ranked player. Matches that get parsed lean slightly towards engaged
+players. Late minutes come only from long games, so treat goals past about 40
+minutes loosely.
 
 **Does it work on Linux or macOS?**
 Untested. The scripts are PowerShell and Windows-specific. The Electron app
@@ -296,8 +529,8 @@ itself should run on X11 Linux, but overlay-on-top behaviour is not verified.
 ## Disclaimer
 
 Not affiliated with, endorsed by, or associated with Valve Corporation. Dota 2
-and Dota Plus are trademarks of Valve Corporation. Uses only Valve's public Game
-State Integration feature. Some tournaments restrict third-party overlays — check
+and Dota Plus are trademarks of Valve Corporation. Game data comes only from
+Valve's public Game State Integration feature. Some tournaments restrict third-party overlays — check
 the rules of any event you enter.
 
 ## License

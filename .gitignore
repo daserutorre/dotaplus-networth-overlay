@@ -23,3 +23,6 @@ desktop.ini
 
 # Internal development log (not for publication)
 README.dev.md
+
+# Raw OpenDota samples collected by scripts/build-hero-benchmarks.js
+data/cache/

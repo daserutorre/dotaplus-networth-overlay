@@ -1,11 +1,14 @@
 /* ==================================================================
- * Transparent net-worth readout.
+ * Dota+ style additions to the native stat panel.
  *
- * Deliberately matches Dota 2's own HUD stat text: small, normal weight,
- * tabular figures, solid colour, subtle shadow and NO background box.
+ * Like the native panel and the Dota+ one: plain regular-weight HUD text
+ * straight on the game view (transparent, no box) and small green/red
+ * triangles. Every position is a CSS variable set from the `layout` config
+ * (CSS px at scale 1), and the whole panel is scaled by --nw-scale (the
+ * `scale` setting).
  *
- * Everything scales from --nw-size, so the whole readout can be resized
- * with one value (see the `scale` setting in overlay.config.json).
+ * The defaults below mirror DEFAULT_LAYOUT in main.js so the plain-browser
+ * preview looks right without a config.
  * ================================================================== */
 
 * {
@@ -26,19 +29,31 @@ body {
 }
 
 :root {
-  --nw-size: 13px;
   --nw-scale: 1;
-  --nw-color: #ded9cc;
-  --nw-dim: #a8a396;
+
+  /* layout (see DEFAULT_LAYOUT in main.js) */
+  --row-0: 9.6px;
+  --row-1: 25.6px;
+  --row-2: 41.6px;
+  --row-3: 57.6px;
+  --label-x: 7.3px;
+  --tri-x: 55px;
+  --current-x: 60.7px;
+  --goal-x: 136px;
+  --panel-width: 230px;
+  --font-size: 12px;
+
+  /* colours sampled from the Dota+ panel */
+  --c-label: #b9bfc7;
+  --c-value: #eef0f2;
+  --c-goal: #d3d6da;
+  --c-up: #52b52f;
+  --c-down: #c8221a;
 }
 
 .overlay {
   width: 100%;
   height: 100%;
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
-  padding: 1px 0 0 1px;
   /* fade in/out instead of popping */
   opacity: 0;
   transition: opacity 200ms ease;
@@ -48,52 +63,78 @@ body {
   opacity: 1;
 }
 
-.nw {
-  display: flex;
-  flex-direction: row;
-  align-items: baseline;
-  gap: 6px;
-  /* no panel, no background, no padding box — text only */
+.panel {
+  position: relative;
+  width: var(--panel-width);
+  height: calc(var(--row-3) + (var(--row-3) - var(--row-2)) / 2 + 2px);
   transform: scale(var(--nw-scale));
   transform-origin: top left;
+}
+
+/* ------------------------------------------------------------------ text */
+
+.cell {
+  position: absolute;
+  transform: translateY(-50%);
   white-space: nowrap;
-}
-
-/* ----------------------------------------------------------------- label */
-
-.nw__label {
   font-family: 'Radiance', 'Segoe UI', Roboto, Arial, sans-serif;
-  font-size: calc(var(--nw-size) * 0.78);
-  font-weight: 400;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  color: var(--nw-dim);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
-  line-height: 1;
-}
-
-/* ------------------------------------------------------------ the number */
-
-.nw__value {
-  font-family: 'Radiance', 'Segoe UI', Roboto, Arial, sans-serif;
-  font-size: var(--nw-size);
+  font-size: var(--font-size);
   font-weight: 400; /* native Dota text is regular weight, never bold */
-  line-height: 1.15;
-  letter-spacing: 0.2px;
-  color: var(--nw-color);
-
-  /* tabular figures keep the number from jittering as it changes */
+  line-height: 1;
+  letter-spacing: 0.3px;
+  word-spacing: 1px;
+  /* tabular figures keep the numbers from jittering as they change */
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
-
-  /* one tight shadow for legibility — the only chrome allowed */
   text-shadow:
-    0 0 2px rgba(0, 0, 0, 0.95),
-    0 1px 2px rgba(0, 0, 0, 0.9),
-    0 0 5px rgba(0, 0, 0, 0.45);
+    0 0 2px rgba(0, 0, 0, 0.9),
+    0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-/* -------------------------------------------------------------- extras */
+.label { color: var(--c-label); }
+.value { color: var(--c-value); }
+.goal  { color: var(--c-goal); }
+
+.row-0 { top: var(--row-0); }
+.row-1 { top: var(--row-1); }
+.row-2 { top: var(--row-2); }
+.row-3 { top: var(--row-3); }
+
+.col-label   { left: var(--label-x); }
+.col-current { left: var(--current-x); }
+.col-goal    { left: var(--goal-x); }
+
+/* ------------------------------------------------------------- triangles */
+
+/* Sized from the text so they stay in proportion with --font-size. */
+.tri {
+  position: absolute;
+  left: var(--tri-x);
+  width: 0;
+  height: 0;
+  font-size: var(--font-size);
+  transform: translate(-50%, -50%);
+  border-left: 0.33em solid transparent;
+  border-right: 0.33em solid transparent;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7));
+}
+
+.tri:not([data-dir]) {
+  display: none;
+}
+
+.tri[data-dir='up'] {
+  border-bottom: 0.55em solid var(--c-up);
+}
+
+.tri[data-dir='down'] {
+  border-top: 0.55em solid var(--c-down);
+}
+
+/* Goals switched off: only the NW row (label + current value) remains. */
+.panel[data-goals='false'] .goal-only {
+  display: none !important;
+}
 
 [hidden] {
   display: none !important;
@@ -104,15 +145,19 @@ body {
 /*
  * Active only while "Move overlay" is enabled: the whole window becomes a
  * drag handle. Normally the window is click-through, so this class never
- * affects gameplay.
+ * affects gameplay. The outline shows the panel's full extent.
  */
 body.moving {
   -webkit-app-region: drag;
 }
 
-body.moving .nw {
-  outline: 1px dashed rgba(220, 200, 140, 0.55);
-  outline-offset: 2px;
+body.moving .overlay {
+  opacity: 1;
+}
+
+body.moving .panel {
+  outline: 1px dashed rgba(220, 200, 140, 0.7);
+  outline-offset: 0;
 }
 
 /* ==================================================================
@@ -120,17 +165,17 @@ body.moving .nw {
  * transparency is obvious. Never active inside the real overlay.
  * ================================================================== */
 
-body[data-preview='true'] {
-  background-color: #1b1f27;
+body[data-preview='browser'] {
+  background-color: #3a4250;
   background-image:
-    linear-gradient(45deg, #232935 25%, transparent 25%),
-    linear-gradient(-45deg, #232935 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #232935 75%),
-    linear-gradient(-45deg, transparent 75%, #232935 75%);
+    linear-gradient(45deg, #444d5c 25%, transparent 25%),
+    linear-gradient(-45deg, #444d5c 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #444d5c 75%),
+    linear-gradient(-45deg, transparent 75%, #444d5c 75%);
   background-size: 16px 16px;
   background-position: 0 0, 0 8px, 8px -8px, -8px 0;
 }
 
-body[data-preview='true'] .overlay {
+body[data-preview='browser'] .overlay {
   padding: 14px 0 0 14px;
 }
