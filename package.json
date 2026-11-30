@@ -1,6 +1,6 @@
 {
   "name": "dotaplus-networth-overlay",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Transparent, always-on-top overlay that shows only your Dota 2 net worth in real time, using Valve's Game State Integration.",
   "license": "MIT",
   "main": "main.js",

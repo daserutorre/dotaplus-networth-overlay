@@ -455,6 +455,7 @@ function createWindow() {
   });
 
   win.webContents.on('did-finish-load', () => {
+    lastRendererJson = null; // a fresh page has nothing yet
     pushConfig();
     sendIdle();
     showOnce();
@@ -534,10 +535,22 @@ function rememberPosition() {
   saveConfig();
 }
 
+/*
+ * Dota sends several payloads per second, most with nothing new for the
+ * panel (hero health, mana...). Only a change goes to the renderer.
+ */
+let lastRendererJson = null;
+
+function sendData(payload) {
+  if (!win || win.isDestroyed()) return;
+  const json = JSON.stringify(payload);
+  if (json === lastRendererJson) return;
+  lastRendererJson = json;
+  win.webContents.send('overlay:data', payload);
+}
+
 function sendIdle() {
-  if (win && !win.isDestroyed()) {
-    win.webContents.send('overlay:data', { live: false });
-  }
+  sendData({ live: false });
 }
 
 function setVisible(next) {
@@ -786,9 +799,7 @@ function handlePayload(payload) {
     console.log(`Overlay hidden (${activity === 'menu' ? 'main menu' : gameState || 'no state'})`);
   }
 
-  if (win && !win.isDestroyed()) {
-    win.webContents.send('overlay:data', rendererData(data));
-  }
+  sendData(rendererData(data));
 
   lastSentData = data;
 
@@ -927,9 +938,7 @@ function setHudCovered(next, { quiet = false } = {}) {
     console.log(next ? 'Overlay hidden (scoreboard or menu open)' : 'Overlay shown (game HUD visible)');
   }
   // Re-render now rather than on the next GSI payload (up to a second away).
-  if (lastSentData && !staleNotified && win && !win.isDestroyed()) {
-    win.webContents.send('overlay:data', rendererData(lastSentData));
-  }
+  if (lastSentData && !staleNotified) sendData(rendererData(lastSentData));
 }
 
 function onHudCapture(gray, width, height) {

@@ -809,6 +809,32 @@ test('income fields a payload ahead of gold do not become credit', () => {
   assert.equal(g.pool().credit, 0);
 });
 
+test('income lost to the 99,999 gold cap is not credit (Hero Demo)', () => {
+  const g = game({ gold: 99990 });
+  g.put('slot0', 'item_blink');
+  g.tick();
+  g.s.income += 40; // only 9 of it fits under the cap
+  g.s.gold = 99999;
+  const capped = 99999 + cost('item_blink');
+  assert.equal(g.tick(), capped);
+  for (let i = 0; i < 20; i++) {
+    g.s.income += 40; // creep kills and passive gold, but gold stays capped
+    assert.equal(g.tick(), capped, `tick ${i}`);
+  }
+  assert.equal(g.pool().credit, 0);
+});
+
+test('buying at the gold cap still costs its price', () => {
+  const g = game({ gold: 99999 });
+  const base = g.tick();
+  g.buy('slot0', 'item_blink');
+  assert.equal(g.tick(), base, 'gold became the item');
+  g.s.income += 40;
+  g.s.gold += 40;
+  assert.equal(g.tick(), base + 40);
+  clean(g);
+});
+
 test('a new match starts a new ledger', () => {
   const g = game();
   g.put('slot0', 'item_blink');

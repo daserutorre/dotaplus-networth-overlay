@@ -48,27 +48,11 @@ if (-not $DotaPath -or -not (Test-Path $DotaPath)) {
     Write-Error "Could not find Dota 2. Pass -DotaPath explicitly."
 }
 
-# LF only. Built as an array so PowerShell cannot insert CRLF.
-$lines = @(
-    '"DotaPlus Net Worth Overlay"',
-    '{',
-    '    "uri"       "http://127.0.0.1:31234/"',
-    '    "timeout"   "5.0"',
-    '    "buffer"    "0.1"',
-    '    "throttle"  "0.5"',
-    '    "heartbeat" "30.0"',
-    '    "data"',
-    '    {',
-    '        "provider"  "1"',
-    '        "map"       "1"',
-    '        "player"    "1"',
-    '        "hero"      "1"',
-    '        "items"     "1"',
-    '    }',
-    '}'
-)
-
-$content = ($lines -join "`n") + "`n"
+# The shipped cfg, with any BOM and CR stripped (a git checkout or an editor
+# may have added them).
+$source = [System.IO.File]::ReadAllText((Join-Path $root 'gsi\gamestate_integration_dotaplus_nw.cfg'))
+$content = $source.TrimStart([char]0xFEFF) -replace "`r", ''
+if (-not $content.EndsWith("`n")) { $content += "`n" }
 
 $cfgDir = Join-Path $DotaPath 'game\dota\cfg\gamestate_integration'
 if (-not (Test-Path $cfgDir)) {

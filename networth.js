@@ -81,6 +81,9 @@ const WINDOW_MS = 2000;
 /** How long a dropped item counts before it is taken as destroyed. */
 const GROUND_MS = 30000;
 
+/** Gold can't go higher (Hero Demo starts there); income past it is lost, not spent. */
+const GOLD_CAP = 99999;
+
 const num = (value) => {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
@@ -484,7 +487,9 @@ function createNetWorthTracker({ costs = {}, meta = {}, groundMs = GROUND_MS, lo
       if (undone > 0.5) log(`credit -${Math.round(undone)} (was ${died ? 'death' : 'buyback'} gold)`);
     }
 
-    const other = cur.gold - prev.gold - (cur.income - prev.income);
+    let other = cur.gold - prev.gold - (cur.income - prev.income);
+    // At the cap, the income that didn't land was lost to it. Buying drops gold below it.
+    if (cur.gold >= GOLD_CAP && other < 0) other = 0;
     if (other < -0.5 && !died && !boughtBack) learnSelf(cur, -other);
     const { vanished, gains } = diffItems(prev.items, cur.items);
 
