@@ -26,42 +26,57 @@
     "gsi:fix": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fix-gsi-cfg.ps1",
     "gsi:probe": "node scripts/gsi-probe.js",
     "items:build": "node scripts/build-item-costs.js",
-    "test": "node scripts/test-networth.js && node scripts/test-hudcheck.js",
+    "test": "node scripts/test-networth.js && node scripts/test-hudcheck.js && node scripts/test-gsi-install.js",
     "test:nw": "node scripts/test-networth.js",
     "test:hud": "node scripts/test-hudcheck.js",
     "bench:build": "node scripts/build-hero-benchmarks.js",
-    "dist": "electron-builder --win --x64"
+    "dist": "electron-builder --win nsis --x64",
+    "test:gsi": "node scripts/test-gsi-install.js"
   },
   "devDependencies": {
-    "electron": "^33.0.0"
+    "electron": "^33.0.0",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "com.dotaplus.networthoverlay",
     "productName": "DotaPlus Net Worth Overlay",
+    "artifactName": "DotaPlus-NetWorth-Overlay-Setup-${version}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
     "files": [
       "main.js",
       "benchmarks.js",
       "networth.js",
       "foreground.js",
       "hudcheck.js",
+      "gsi-install.js",
       "preload.js",
       "renderer/**",
       "data/*.json",
       "gsi/*.cfg",
-      "scripts/install-gsi.ps1",
-      "scripts/fix-gsi-cfg.ps1",
       "assets/**",
       "package.json"
     ],
     "win": {
       "target": [
-        "portable",
-        "nsis"
-      ]
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png"
     },
     "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "DotaPlus Net Worth Overlay",
+      "deleteAppDataOnUninstall": false
     }
   }
 }

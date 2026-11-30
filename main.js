@@ -16,11 +16,26 @@
  * GSI is Valve's official data feed. It reads nothing from game memory and
  * does not interact with anti-cheat.
  *
+ * On start it also puts its GSI config into Dota's folder (gsi-install.js),
+ * so the installed app needs no setup step.
+ *
  * Logs to logs/overlay.log as well as stdout, so the app's state can always
  * be inspected even if the terminal is cleared or the app runs detached.
+ * The installed app logs to the settings folder instead (logs\ there).
  */
 
-const { app, BrowserWindow, screen, globalShortcut, ipcMain, Tray, Menu, nativeImage } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  screen,
+  globalShortcut,
+  ipcMain,
+  Tray,
+  Menu,
+  nativeImage,
+  dialog,
+  shell,
+} = require('electron');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -28,14 +43,28 @@ const { loadBenchmarks, goalAt, trend } = require('./benchmarks');
 const { createNetWorthTracker } = require('./networth');
 const { startForegroundWatch } = require('./foreground');
 const { createHudCheck } = require('./hudcheck');
+const { ensureGsiConfig, resolveDotaFolder } = require('./gsi-install');
+
+const APP_ID = 'com.dotaplus.networthoverlay';
+
+/*
+ * One settings folder for `npm start` and the installed app. The installed
+ * app is named after its productName and would otherwise get its own folder,
+ * losing the saved position and the learned scoreboard check.
+ */
+app.setPath('userData', path.join(app.getPath('appData'), 'dotaplus-networth-overlay'));
 
 /* -------------------------------- logging -------------------------------- */
 
-const LOG_DIR = path.join(__dirname, 'logs');
+/* The installed app's own folder is read-only (app.asar), so it logs to the
+ * settings folder. */
+const LOG_DIR = app.isPackaged
+  ? path.join(app.getPath('userData'), 'logs')
+  : path.join(__dirname, 'logs');
 const LOG_PATH = path.join(LOG_DIR, 'overlay.log');
 
 /**
- * Tees everything to logs/overlay.log. Keeps terminal output identical while
+ * Tees everything to overlay.log. Keeps terminal output identical while
  * making the log durable, which matters because the only status this app has
  * is what it prints.
  */
@@ -101,11 +130,14 @@ const NUDGE = 10;
  * The anchor is the label column (x) and the У / С / П row centre (y);
  * `layout` (below) places everything relative to it.
  *
- * Fractions (not pixels) so it lands in the same relative spot on any
- * resolution - Dota's own HUD scales the same way.
+ * Both are fractions of the screen HEIGHT, not pixels: Dota's HUD scales
+ * with the screen height (an ultrawide only adds room at the sides), so
+ * this lands on the same spot at any resolution.
  */
-const ANCHOR_X = 13 / 2559;
+const ANCHOR_X = 13 / 1439;
 const ANCHOR_Y = 95 / 1439;
+/* The game's rows are 28 px apart at that height: 95, 123, 151. */
+const NATIVE_ROW_STEP = 28 / 1439;
 
 /*
  * Panel geometry in CSS px at scale 1, origin = window top-left. Every key
@@ -207,18 +239,21 @@ const CONFIG_PATH = path.join(app.getPath('userData'), 'overlay.config.json');
 const HUD_TEMPLATE_PATH = path.join(app.getPath('userData'), 'hud-template.json');
 
 const DEFAULT_CONFIG = {
-  /* null = place automatically from ANCHOR_X / ANCHOR_Y on first run.
-   * Once you drag the overlay, these become plain pixel offsets of the
+  /* null = placed automatically on the game's rows (ANCHOR_X / ANCHOR_Y).
+   * Once you move the overlay, these become plain pixel offsets of the
    * panel's top-left corner (see LAYOUT_VERSION). */
   offsetX: null,
   offsetY: null,
   opacity: 1,
   /*
-   * Text size multiplier. This machine runs 125% DPI scaling on a 2560x1440
-   * display, so 13px CSS text renders small enough to be easy to miss.
-   * 1.4 keeps it in proportion with Dota's own HUD text at that scale.
+   * Size of the whole panel. "auto" matches the game's own rows on this
+   * screen (see autoScale): 1.40 at 2560x1440 with 125% Windows scaling,
+   * 1.31 at 1920x1080 with 100%. A number forces that size.
    */
-  scale: 1.4,
+  scale: 'auto',
+  /* The "dota 2 beta" folder, only when picked by hand (tray -> Set up
+   * Dota 2). null = found automatically in the Steam libraries. */
+  dotaPath: null,
   clickThrough: true,
   showLabel: true,
   alwaysShow: false,
@@ -243,9 +278,12 @@ const DEFAULT_CONFIG = {
 };
 
 let config = { ...DEFAULT_CONFIG };
+/* No settings file yet: the very first start on this PC. */
+let firstRun = false;
 
 function loadConfig() {
   let raw = {};
+  firstRun = !fs.existsSync(CONFIG_PATH);
   try {
     raw = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
   } catch {
@@ -284,8 +322,21 @@ function migrateConfig(raw) {
   saveConfig();
 }
 
+/**
+ * The scale at which the panel's rows land on the game's rows on the
+ * primary screen. `scale` is DIP per layout px, and the game's row step in
+ * DIP is the screen height (DIP) x 28/1439, so the 125% / 150% Windows
+ * scaling cancels out.
+ */
+function autoScale() {
+  const { height } = screen.getPrimaryDisplay().bounds;
+  const [, row1, row2] = config.layout.rowY;
+  const step = row2 - row1 > 0 ? row2 - row1 : 16;
+  return Math.round(((height * NATIVE_ROW_STEP) / step) * 100) / 100;
+}
+
 function currentScale() {
-  return typeof config.scale === 'number' && config.scale > 0 ? config.scale : 1;
+  return typeof config.scale === 'number' && config.scale > 0 ? config.scale : autoScale();
 }
 
 /** "en" or "ru": the configured language, or the system locale for "auto". */
@@ -309,30 +360,15 @@ function anchorOffsets() {
   const { bounds } = screen.getPrimaryDisplay();
   const scale = currentScale();
   return {
-    x: Math.max(0, Math.round(bounds.width * ANCHOR_X - config.layout.labelX * scale)),
+    x: Math.max(0, Math.round(bounds.height * ANCHOR_X - config.layout.labelX * scale)),
     y: Math.max(0, Math.round(bounds.height * ANCHOR_Y - config.layout.rowY[1] * scale)),
   };
 }
 
-/**
- * Fills in the offsets the first time the app runs, so the panel starts
- * over the top-left stat panel rather than wherever 0,0 happens to be.
+/*
+ * Offsets stay null (automatic, from the anchor) until the panel is moved by
+ * hand, so a new resolution or Windows scaling still lands on the game's rows.
  */
-function ensurePosition() {
-  const anchor = anchorOffsets();
-  let changed = false;
-
-  if (typeof config.offsetX !== 'number') {
-    config.offsetX = anchor.x;
-    changed = true;
-  }
-  if (typeof config.offsetY !== 'number') {
-    config.offsetY = anchor.y;
-    changed = true;
-  }
-
-  if (changed) saveConfig();
-}
 
 function saveConfig() {
   try {
@@ -436,9 +472,29 @@ function createWindow() {
 
 function pushConfig() {
   if (win && !win.isDestroyed()) {
-    win.webContents.send('overlay:config', { ...config, language: resolvedLanguage() });
+    win.webContents.send('overlay:config', {
+      ...config,
+      scale: currentScale(),
+      language: resolvedLanguage(),
+    });
     win.webContents.send('overlay:moveMode', moveMode);
   }
+}
+
+/** Screen resolution or Windows scaling changed: re-fit size and position. */
+function applyGeometry() {
+  if (!win || win.isDestroyed()) return;
+  try {
+    win.setBounds({ ...targetPosition(), ...windowSize() });
+  } catch (err) {
+    console.warn('Could not re-fit the overlay:', err.message);
+  }
+  pushConfig();
+  syncHudSampling();
+  const { bounds, scaleFactor } = screen.getPrimaryDisplay();
+  console.log(
+    `Screen now ${bounds.width}x${bounds.height} @${scaleFactor}: scale ${currentScale()}, at ${win.getBounds().x},${win.getBounds().y}`
+  );
 }
 
 /**
@@ -521,7 +577,7 @@ function resetPosition() {
   // Back to the automatic anchor under the top-left stat panel.
   config.offsetX = null;
   config.offsetY = null;
-  ensurePosition();
+  saveConfig();
 
   if (win && !win.isDestroyed()) {
     const { x, y } = targetPosition();
@@ -1015,6 +1071,13 @@ function startServer() {
           covered: hudCovered,
           error: hudError,
         },
+        setup: {
+          gsiConfig: gsiSetup,
+          startWithWindows: startsWithWindows(),
+          packaged: app.isPackaged,
+          log: LOG_PATH,
+        },
+        scale: currentScale(),
         netWorth: netWorthTracker.summary(),
         benchmarks: BENCHMARKS
           ? { heroes: Object.keys(BENCHMARKS.heroes).length, matches: BENCHMARKS.matches, generated: BENCHMARKS.generated }
@@ -1222,6 +1285,122 @@ function registerShortcuts() {
   }
 }
 
+/* ------------------------------ Dota 2 setup ----------------------------- */
+
+const GSI_SOURCE_PATH = path.join(__dirname, 'gsi', 'gamestate_integration_dotaplus_nw.cfg');
+/* Last ensureGsiConfig() result, for /status. */
+let gsiSetup = null;
+
+/** A tray notification (a toast on Windows 10/11), also logged. */
+function notify(title, content) {
+  console.log(`Notice: ${title} - ${content}`);
+  if (!tray || tray.isDestroyed()) return;
+  try {
+    tray.displayBalloon({ title, content, iconType: 'info' });
+  } catch {
+    /* notifications are a nicety */
+  }
+}
+
+const TRAY_TIP = 'Right-click the tray icon for options, like Start with Windows.';
+
+/**
+ * Puts the GSI config into Dota's folder if it's missing or out of date.
+ * Runs on every start; `interactive` (from the tray) also asks for the
+ * folder when Dota can't be found, and always reports the result.
+ */
+async function setUpDota({ interactive = false } = {}) {
+  let source;
+  try {
+    source = fs.readFileSync(GSI_SOURCE_PATH, 'utf8');
+  } catch (err) {
+    console.error('GSI config missing from the app:', err.message);
+    return;
+  }
+
+  let result = ensureGsiConfig({ source, port: PORT, dotaPath: config.dotaPath || null });
+
+  if (result.status === 'not-found' && interactive) {
+    const picked = await dialog.showOpenDialog({
+      title: 'Where is Dota 2? Pick the "dota 2 beta" folder',
+      properties: ['openDirectory'],
+    });
+    if (picked.canceled || picked.filePaths.length === 0) return;
+
+    const dota = resolveDotaFolder(picked.filePaths[0]);
+    if (!dota) {
+      notify(
+        'Not the Dota 2 folder',
+        'Pick "dota 2 beta" in steamapps\\common of the Steam library Dota is installed in.'
+      );
+      return;
+    }
+    config.dotaPath = dota;
+    saveConfig();
+    result = ensureGsiConfig({ source, port: PORT, dotaPath: dota });
+  }
+
+  gsiSetup = { ...result, at: new Date().toISOString() };
+
+  switch (result.status) {
+    case 'installed':
+    case 'updated':
+      console.log(`GSI config ${result.status}: ${result.file}`);
+      notify(
+        'Dota 2 is set up',
+        `The panel appears in your next match. If Dota 2 is open, restart it once.${firstRun ? ` ${TRAY_TIP}` : ''}`
+      );
+      break;
+    case 'current':
+      console.log(`GSI config up to date: ${result.file}`);
+      if (interactive) notify('Dota 2 is already set up', result.file);
+      else if (firstRun) notify('Dota+ Net Worth Overlay is running', `The panel appears during a match. ${TRAY_TIP}`);
+      break;
+    case 'not-found':
+      console.warn('Dota 2 not found in any Steam library');
+      notify(
+        'Dota 2 not found',
+        'Right-click the tray icon -> "Set up Dota 2..." and pick your "dota 2 beta" folder.'
+      );
+      break;
+    default:
+      console.error(`GSI config not written (${result.file}): ${result.error}`);
+      notify('Could not set up Dota 2', `${result.error}. Try tray -> "Set up Dota 2...".`);
+  }
+}
+
+/* --------------------------- start with Windows -------------------------- */
+
+/*
+ * What Windows runs at sign-in: the installed app's exe, the original .exe of
+ * a portable build (not its temporary unpacked copy), or electron.exe with
+ * this folder under `npm start`.
+ *
+ * Quoted here because Electron writes the path into the registry as is, and
+ * the installed exe's path has spaces ("...\DotaPlus Net Worth Overlay\...").
+ */
+function loginItem() {
+  const quote = (p) => `"${p}"`;
+  if (process.env.PORTABLE_EXECUTABLE_FILE) {
+    return { path: quote(process.env.PORTABLE_EXECUTABLE_FILE), args: [] };
+  }
+  if (app.isPackaged) return { path: quote(process.execPath), args: [] };
+  return { path: quote(process.execPath), args: [quote(app.getAppPath())] };
+}
+
+function startsWithWindows() {
+  try {
+    return app.getLoginItemSettings(loginItem()).openAtLogin;
+  } catch {
+    return false;
+  }
+}
+
+function setStartWithWindows(on) {
+  app.setLoginItemSettings({ openAtLogin: on, ...loginItem() });
+  console.log(`Start with Windows: ${startsWithWindows() ? 'on' : 'off'}`);
+}
+
 /* --------------------------------- tray ---------------------------------- */
 
 function createTray() {
@@ -1245,8 +1424,15 @@ function createTray() {
     { label: 'Relearn scoreboard check', click: () => relearnHud('from the tray') },
     { type: 'separator' },
     {
+      label: 'Start with Windows',
+      type: 'checkbox',
+      checked: startsWithWindows(),
+      click: (item) => setStartWithWindows(item.checked),
+    },
+    { label: 'Set up Dota 2...', click: () => setUpDota({ interactive: true }) },
+    {
       label: 'Open settings folder',
-      click: () => require('electron').shell.showItemInFolder(CONFIG_PATH),
+      click: () => shell.showItemInFolder(CONFIG_PATH),
     },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
@@ -1269,8 +1455,9 @@ if (!app.requestSingleInstanceLock()) {
    */
 
   app.whenReady().then(() => {
+    // Names the tray notifications and the Start with Windows entry.
+    app.setAppUserModelId(APP_ID);
     loadConfig();
-    ensurePosition();
     createWindow();
     createTray();
     registerShortcuts();
@@ -1282,11 +1469,21 @@ if (!app.requestSingleInstanceLock()) {
       onCapture: onHudCapture,
       onCaptureError: onHudCaptureError,
     });
+    setUpDota().catch((err) => console.error('Dota 2 setup failed:', err.message));
+
+    for (const event of ['display-metrics-changed', 'display-added', 'display-removed']) {
+      screen.on(event, applyGeometry);
+    }
 
     ipcMain.on('overlay:ready', () => {
       pushConfig();
       sendIdle();
     });
+  });
+
+  // Started again (shortcut double-clicked) while already in the tray.
+  app.on('second-instance', () => {
+    notify('Already running', `The panel appears during a match. ${TRAY_TIP}`);
   });
 
   app.on('window-all-closed', () => app.quit());
